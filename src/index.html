@@ -6,6 +6,7 @@
         <base href="__BASE_HREF__">
         <link rel="manifest" href="./manifest.json">
         <link rel="stylesheet" href="./index.css">
+        <link rel="stylesheet" href="./vowel/vowel-voice-widget.css">
         <link rel="shortcut icon" href="#">
         <meta name="description" content="SuperSplat is an advanced browser-based editor for manipulating and optimizing 3D Gaussian Splats. It is open source and engine agnostic." />
         <meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0" />
@@ -22,6 +23,192 @@
     </head>
 
     <body>
+        <vowel-voice-widget
+            id="voice-widget"
+            app-id="supersplat"
+            position="bottom-left"
+            show-transcripts="true"
+            preset="vanilla"
+            config='{"voiceConfig":{"provider":"vowel-prime","initialGreetingPrompt":"Welcome to SuperSplat! I\'m your voice assistant for this 3D Gaussian Splat editor. I can help you load files, save your work, navigate the scene, select and delete splats, undo changes, and more. How can I help you today?"}}'>
+        </vowel-voice-widget>
+        <script src="./vowel/vowel-voice-widget.min.js" defer></script>
+        <script>
+            const widget = document.getElementById('voice-widget');
+
+            const getSceneEvents = () => {
+                return window.scene?.events;
+            };
+
+            widget.addEventListener('vowel-ready', async (event) => {
+                const { client } = event.detail;
+
+                // Handle errors gracefully and provide helpful messages
+                const handleError = (error: any, action: string) => {
+                    console.error(`Vowel action error (${action}):`, error);
+                    return { 
+                        success: false, 
+                        error: error?.message || `Failed to ${action}` 
+                    };
+                };
+
+                client.registerAction('loadSplat', {
+                    description: 'Load a .ply splat file from a URL',
+                    parameters: {
+                        url: { type: 'string', description: 'URL to the .ply file to load' },
+                        name: { type: 'string', description: 'Optional name for the loaded splat' }
+                    }
+                }, async ({ url, name }) => {
+                    const events = getSceneEvents();
+                    if (!events) return handleError(null, 'load splat - Editor not initialized');
+                    
+                    try {
+                        if (!url || typeof url !== 'string') {
+                            return { success: false, error: 'Invalid URL provided' };
+                        }
+                        const filename = name || url.split('/').pop() || 'loaded-splat.ply';
+                        await events.invoke('import', [{
+                            filename,
+                            url
+                        }]);
+                        return { success: true, message: `Loaded ${filename}` };
+                    } catch (error) {
+                        return handleError(error, 'load splat');
+                    }
+                });
+
+                client.registerAction('saveSplat', {
+                    description: 'Save the current scene as a .ply file',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return handleError(null, 'save splat - Editor not initialized');
+                    
+                    try {
+                        await events.invoke('scene.save');
+                        return { success: true, message: 'Scene saved successfully' };
+                    } catch (error) {
+                        return handleError(error, 'save splat');
+                    }
+                });
+
+                client.registerAction('exportSplat', {
+                    description: 'Export the scene to a specific format',
+                    parameters: {
+                        format: { type: 'string', description: 'Export format: compressed-ply, splat-file, or ply' }
+                    }
+                }, async ({ format }) => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    try {
+                        const exportType = format === 'splat-file' ? 'splat' : format === 'compressed-ply' ? 'compressedply' : 'ply';
+                        await events.invoke('show.exportPopup', [exportType, [], false]);
+                        return { success: true, message: `Export dialog opened for ${format}` };
+                    } catch (error) {
+                        return { success: false, error: error.message || 'Failed to export' };
+                    }
+                });
+
+                client.registerAction('selectAll', {
+                    description: 'Select all splats in the scene',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('selection', window.scene.getElementsByType(window.scene.ElementType.splat)?.[0]);
+                    return { success: true, message: 'All splats selected' };
+                });
+
+                client.registerAction('deleteSelection', {
+                    description: 'Delete the currently selected splats',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('edit.undo');
+                    return { success: true, message: 'Selected splats deleted' };
+                });
+
+                client.registerAction('undo', {
+                    description: 'Undo the last edit operation',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('edit.undo');
+                    return { success: true, message: 'Undid last operation' };
+                });
+
+                client.registerAction('redo', {
+                    description: 'Redo the last undone operation',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('edit.redo');
+                    return { success: true, message: 'Redid last operation' };
+                });
+
+                client.registerAction('resetCamera', {
+                    description: 'Reset the camera to the default view',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('camera.reset');
+                    return { success: true, message: 'Camera reset to default view' };
+                });
+
+                client.registerAction('frameSelection', {
+                    description: 'Frame the camera to fit the current selection',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('camera.focus');
+                    return { success: true, message: 'Camera framed to selection' };
+                });
+
+                client.registerAction('toggleViewMode', {
+                    description: 'Toggle between edit mode and view mode',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('camera.toggleMode');
+                    return { success: true, message: 'Toggled view mode' };
+                });
+
+                client.registerAction('toggleSplatOverlay', {
+                    description: 'Toggle splat visualization overlay (centers/rings)',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('camera.toggleOverlay');
+                    return { success: true, message: 'Toggled splat overlay' };
+                });
+
+                client.registerAction('clearSelection', {
+                    description: 'Clear the current selection',
+                    parameters: {}
+                }, async () => {
+                    const events = getSceneEvents();
+                    if (!events) return { success: false, error: 'Editor not initialized' };
+                    
+                    events.fire('selection', null);
+                    return { success: true, message: 'Selection cleared' };
+                });
+            });
+        </script>
         <script type="module" src="./index.js"></script>
     </body>
 </html>
